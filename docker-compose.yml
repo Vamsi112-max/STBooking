@@ -1,0 +1,42 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ticketpulse
+      POSTGRES_PASSWORD: ticketpulse_secret
+      POSTGRES_DB: booking
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ticketpulse -d booking"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  api:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    environment:
+      BOOKING_DATABASE_URL: postgresql://ticketpulse:ticketpulse_secret@postgres:5432/booking
+      BOOKING_JWT_SECRET: change-this-in-production-to-a-32-char-secret
+      BOOKING_OPENROUTER_API_KEY: ${BOOKING_OPENROUTER_API_KEY:-}
+      BOOKING_OPENROUTER_MODEL: ${BOOKING_OPENROUTER_MODEL:-anthropic/claude-3.5-sonnet}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "5173:5173"
+    environment:
+      VITE_API_PROXY: http://api:8000
+      VITE_WS_PROXY: ws://api:8000
+    depends_on:
+      - api
+
+volumes:
+  pgdata:

@@ -1,0 +1,130 @@
+const API_BASE = import.meta.env.VITE_API_URL || '/api';
+
+export function getToken() {
+  return localStorage.getItem('tp_token');
+}
+
+export function setToken(token) {
+  if (token) localStorage.setItem('tp_token', token);
+  else localStorage.removeItem('tp_token');
+}
+
+export function getWsUrl(eventId) {
+  const token = getToken();
+  const explicitWs = import.meta.env.VITE_WS_URL;
+  if (explicitWs) {
+    return `${explicitWs}/ws/events/${eventId}?token=${encodeURIComponent(token || '')}`;
+  }
+  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${proto}//${window.location.host}/ws/events/${eventId}?token=${encodeURIComponent(token || '')}`;
+}
+
+export async function apiFetch(path, options = {}) {
+  const token = getToken();
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(options.headers || {}),
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers,
+  });
+
+  if (res.status === 204) {
+    return null;
+  }
+
+  const text = await res.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = { detail: text };
+  }
+
+  if (!res.ok) {
+    const message = data?.detail || data?.message || `Request failed (${res.status})`;
+    const err = new Error(typeof message === 'string' ? message : JSON.stringify(message));
+    err.status = res.status;
+    err.code = data?.code;
+    throw err;
+  }
+
+  return data;
+}
+
+export const api = {
+  // Auth
+  register: (payload) =>
+    apiFetch('/auth/register', { method: 'POST', body: JSON.stringify({ ...payload, require_verification: true }) }),
+  verifyOtp: (email, otp) =>
+    apiFetch('/auth/verify-otp', { method: 'POST', body: JSON.stringify({ email, otp }) }),
+  resendOtp: (email) =>
+    apiFetch('/auth/resend-otp', { method: 'POST', body: JSON.stringify({ email }) }),
+  forgotPassword: (email) =>
+    apiFetch('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) }),
+  resetPassword: (email, otp, new_password) =>
+    apiFetch('/auth/reset-password', { method: 'POST', body: JSON.stringify({ email, otp, new_password }) }),
+  login: (email, password) =>
+    apiFetch('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
+  me: () => apiFetch('/auth/me'),
+
+  // Events
+  listEvents: (params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') qs.set(k, v);
+    });
+    return apiFetch(`/events?${qs.toString()}`);
+  },
+  getEvent: (id) => apiFetch(`/events/${id}`),
+  createEvent: (payload) =>
+    apiFetch('/events', { method: 'POST', body: JSON.stringify(payload) }),
+  updateEvent: (id, payload) =>
+    apiFetch(`/events/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  addSeats: (id, count) =>
+    apiFetch(`/events/${id}/seats?count=${encodeURIComponent(count)}`, { method: 'POST' }),
+  deleteEvent: (id) => apiFetch(`/events/${id}`, { method: 'DELETE' }),
+
+  // Bookings & Waitlist
+  createHold: (event_id, tickets) =>
+    apiFetch('/bookings/hold', { method: 'POST', body: JSON.stringify({ event_id, tickets }) }),
+  confirmBooking: (hold_id) =>
+    apiFetch('/bookings/confirm', { method: 'POST', body: JSON.stringify({ hold_id }) }),
+  myHolds: () => apiFetch('/bookings/holds'),
+  myBookings: (includeCancelled = false) =>
+    apiFetch(`/bookings?include_cancelled=${includeCancelled}`),
+  cancelBooking: (bookingId) =>
+    apiFetch(`/bookings/${bookingId}`, { method: 'DELETE' }),
+  joinWaitlist: (eventId) =>
+    apiFetch(`/bookings/waitlist/${eventId}`, { method: 'POST' }),
+  waitlistPosition: (eventId) =>
+    apiFetch(`/bookings/waitlist/${eventId}/position`),
+
+  // Admin Analytics & Ops
+  adminOverview: () => apiFetch('/admin/overview'),
+  adminTopEvents: (limit = 10) => apiFetch(`/admin/top-events?limit=${limit}`),
+  adminTopUsers: (limit = 10) => apiFetch(`/admin/top-users?limit=${limit}`),
+  adminCategories: () => apiFetch('/admin/categories'),
+  adminTimeline: (days = 14) => apiFetch(`/admin/timeline?days=${days}`),
+  adminEventBookings: (eventId) => apiFetch(`/admin/events/${eventId}/bookings`),
+  adminHolds: () => apiFetch('/admin/holds'),
+  adminWaitlist: () => apiFetch('/admin/waitlist'),
+  adminUsers: () => apiFetch('/admin/users'),
+  adminUserProfile: (id) => apiFetch(`/admin/users/${id}`),
+  adminAuditLogs: (role = 'ALL') => apiFetch(`/admin/audit-logs?role=${encodeURIComponent(role)}`),
+  adminVerifyUser: (id) => apiFetch(`/admin/users/${id}/verify`, { method: 'POST' }),
+  adminRejectUser: (id) => apiFetch(`/admin/users/${id}/reject`, { method: 'POST' }),
+
+  // AI Copilot
+  aiAsk: (question) =>
+    apiFetch('/ai/ask', { method: 'POST', body: JSON.stringify({ question }) }),
+  aiCustomer: (message, context = {}) =>
+    apiFetch('/ai/customer', { method: 'POST', body: JSON.stringify({ message, context }) }),
+  aiEventForm: () => apiFetch('/ai/forms/event'),
+  aiAddSeatsForm: (eventId) => apiFetch(`/ai/forms/add-seats/${eventId}`),
+};
