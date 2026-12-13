@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_from: str = "noreply@ticketpulse.dev"
 
-    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,https://stbbooking.vercel.app,https://stbboking.vercel.app"
 
     model_config = {"env_file": ".env", "env_prefix": "BOOKING_"}
 

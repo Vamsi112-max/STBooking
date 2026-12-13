@@ -1,0 +1,23 @@
+databases:
+  - name: ticketpulse-db
+    plan: free
+
+services:
+  - type: web
+    name: ticketpulse-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: python ../scripts/seed.py && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: BOOKING_DATABASE_URL
+        fromDatabase:
+          name: ticketpulse-db
+          property: connectionString
+      - key: BOOKING_JWT_SECRET
+        generateValue: true
+      - key: BOOKING_CORS_ORIGINS
+        value: https://stbbooking.vercel.app,http://localhost:5173
+      - key: BOOKING_OPENROUTER_MODEL
+        value: anthropic/claude-3.5-sonnet
