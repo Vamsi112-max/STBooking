@@ -203,7 +203,24 @@ export default function VoiceBookingAgent() {
         setSteps([]);
       }
     } catch (err) {
-      const msg = `Error: ${err.message}`;
+      if (err.status === 404) {
+        const lower = text.toLowerCase();
+        const cat = ['Concert', 'Sports', 'Theater', 'Conference', 'Workshop', 'Festival'].find((c) =>
+          lower.includes(c.toLowerCase())
+        );
+        if (lower.includes('show') || lower.includes('search') || cat) {
+          const fallbackSteps = [{ action: 'search', query: cat ? '' : text, category: cat || 'All' }];
+          const reply = cat ? `Filtering events for ${cat}.` : `Searching events for ${text}.`;
+          setLastReply(reply);
+          speak(reply);
+          setSteps(fallbackSteps);
+          setStepIndex(0);
+          setPaused(false);
+          setRunning(true);
+          return;
+        }
+      }
+      const msg = err.message;
       setLastReply(msg);
       speak(msg);
     } finally {

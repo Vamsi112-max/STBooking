@@ -47,6 +47,11 @@ export async function apiFetch(path, options = {}) {
   }
 
   if (!res.ok) {
+    if (res.status === 404 && !import.meta.env.VITE_API_URL && typeof text === 'string' && text.includes('NOT_FOUND')) {
+      const err = new Error('Backend API is not connected. Set VITE_API_URL in Vercel Environment Variables to your deployed FastAPI URL.');
+      err.status = 404;
+      throw err;
+    }
     const message = data?.detail || data?.message || `Request failed (${res.status})`;
     const err = new Error(typeof message === 'string' ? message : JSON.stringify(message));
     err.status = res.status;
