@@ -24,6 +24,9 @@ class EventIn(BaseModel):
     starts_at: Optional[datetime] = None
     price: Optional[float] = Field(None, ge=0)
     seats_total: Optional[int] = Field(None, ge=1)
+    latitude: Optional[float] = Field(None, ge=-90, le=90)
+    longitude: Optional[float] = Field(None, ge=-180, le=180)
+    radius_meters: Optional[int] = Field(200, ge=10, le=50000)
 
 
 class EventOut(BaseModel):
@@ -37,6 +40,9 @@ class EventOut(BaseModel):
     price: float
     seats_total: int
     seats_available: int
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    radius_meters: int = 200
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -62,6 +68,9 @@ def create(payload: EventIn, user: User = Depends(require_admin), db: Session = 
             price=payload.price,
             seats_total=payload.seats_total,
             created_by=user.id,
+            latitude=payload.latitude,
+            longitude=payload.longitude,
+            radius_meters=payload.radius_meters or 200,
         )
     except Exception as e:
         if hasattr(e, "status_code"):

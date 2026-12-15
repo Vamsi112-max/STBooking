@@ -6,7 +6,7 @@ import { api } from '../lib/api';
 import { useToast } from '../context/ToastContext';
 import KineticEngine from '../components/KineticEngine';
 
-const CATEGORIES = ['All', 'Concert', 'Sports', 'Theater', 'Conference', 'Workshop', 'Festival', 'Other'];
+const CATEGORIES = ['All', 'Placement Drive', 'Concert', 'Sports', 'Theater', 'Conference', 'Workshop', 'Festival', 'Other'];
 const FEATURED_TILES = [
   { label: 'Concert', title: 'Concerts', sub: 'Mumbai & Ahmedabad' },
   { label: 'Sports', title: 'Sports', sub: 'Bengaluru & Kolkata' },

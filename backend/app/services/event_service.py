@@ -36,7 +36,9 @@ def _search_filters(query, name: str | None, venue: str | None, category: str | 
 
 def create_event(db: Session, *, code: str | None, name: str, description: str,
                  venue: str, category: str, starts_at: datetime, price: float,
-                 seats_total: int, created_by: int) -> Event:
+                 seats_total: int, created_by: int,
+                 latitude: float | None = None, longitude: float | None = None,
+                 radius_meters: int = 200) -> Event:
     if starts_at <= datetime.now(timezone.utc):
         raise PastEventError("Event must start in the future")
 
@@ -50,7 +52,9 @@ def create_event(db: Session, *, code: str | None, name: str, description: str,
     event = Event(
         code=code, name=name, description=description, venue=venue,
         category=category, starts_at=starts_at, price=price,
-        seats_total=seats_total, seats_available=seats_total, created_by=created_by,
+        seats_total=seats_total, seats_available=seats_total,
+        latitude=latitude, longitude=longitude, radius_meters=radius_meters,
+        created_by=created_by,
     )
     db.add(event)
     db.add(AuditLog(actor_id=created_by, action="event.created", detail=f"{code} {name}"))

@@ -26,6 +26,7 @@ import {
   Trash2,
   Users,
   Eye,
+  MapPin,
   Pencil,
   UserCheck,
   UserX,
@@ -61,8 +62,12 @@ export default function AdminPage() {
     starts_at: '',
     price: '49.99',
     seats_total: '100',
+    latitude: '',
+    longitude: '',
+    radius_meters: '200',
   });
   const [selectedEventBookings, setSelectedEventBookings] = useState(null);
+  const [selectedEventAttendance, setSelectedEventAttendance] = useState(null);
   const [editingEvent, setEditingEvent] = useState(null);
 
   // Ops, Users & Audit Logs state
@@ -174,8 +179,11 @@ export default function AdminPage() {
         starts_at: new Date(newEvent.starts_at).toISOString(),
         price: Number(newEvent.price),
         seats_total: Number(newEvent.seats_total),
+        latitude: newEvent.latitude !== '' ? Number(newEvent.latitude) : undefined,
+        longitude: newEvent.longitude !== '' ? Number(newEvent.longitude) : undefined,
+        radius_meters: Number(newEvent.radius_meters || 200),
       });
-      addToast('Event created!', 'success');
+      addToast('Event / Placement Drive created!', 'success');
       setShowCreate(false);
       setNewEvent({
         name: '',
@@ -186,9 +194,40 @@ export default function AdminPage() {
         starts_at: '',
         price: '49.99',
         seats_total: '100',
+        latitude: '',
+        longitude: '',
+        radius_meters: '200',
       });
       loadEvents();
       loadAnalytics();
+    } catch (err) {
+      addToast(err.message, 'error');
+    }
+  };
+
+  const fillCurrentGps = (setter, current) => {
+    if (!navigator.geolocation) {
+      addToast('Geolocation not supported in this browser.', 'error');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setter({
+          ...current,
+          latitude: pos.coords.latitude.toFixed(6),
+          longitude: pos.coords.longitude.toFixed(6),
+        });
+        addToast('Pinned your current precise GPS coordinates!', 'success');
+      },
+      (err) => addToast(`GPS error: ${err.message}`, 'error'),
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  };
+
+  const handleViewAttendance = async (ev) => {
+    try {
+      const list = await api.eventAttendance(ev.id);
+      setSelectedEventAttendance({ event: ev, list });
     } catch (err) {
       addToast(err.message, 'error');
     }
@@ -239,6 +278,9 @@ export default function AdminPage() {
         category: editingEvent.category,
         price: Number(editingEvent.price),
         description: editingEvent.description,
+        latitude: editingEvent.latitude !== '' && editingEvent.latitude != null ? Number(editingEvent.latitude) : null,
+        longitude: editingEvent.longitude !== '' && editingEvent.longitude != null ? Number(editingEvent.longitude) : null,
+        radius_meters: Number(editingEvent.radius_meters || 200),
       });
       addToast('Event updated!', 'success');
       setEditingEvent(null);
@@ -672,7 +714,7 @@ export default function AdminPage() {
                 onChange={(e) => setNewEvent({ ...newEvent, category: e.target.value })}
                 className="input-dark"
               >
-                {['Concert', 'Sports', 'Theater', 'Conference', 'Workshop', 'Festival', 'Other'].map((c) => (
+                {['Placement Drive', 'Concert', 'Sports', 'Theater', 'Conference', 'Workshop', 'Festival', 'Other'].map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
               </select>
@@ -711,6 +753,46 @@ export default function AdminPage() {
                 className="input-dark sm:col-span-2"
                 rows={2}
               />
+              <div className="sm:col-span-2 rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                    <MapPin className="w-4 h-4 text-blue-600" /> Precise Geofence Location (For Attendance)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => fillCurrentGps(setNewEvent, newEvent)}
+                    className="btn-secondary !py-1 !px-2.5 text-[11px]"
+                  >
+                    📍 Use My Current GPS
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <input
+                    type="number"
+                    step="any"
+                    placeholder="Latitude (e.g. 19.0432)"
+                    value={newEvent.latitude}
+                    onChange={(e) => setNewEvent({ ...newEvent, latitude: e.target.value })}
+                    className="input-dark"
+                  />
+                  <input
+                    type="number"
+                    step="any"
+                    placeholder="Longitude (e.g. 73.0251)"
+                    value={newEvent.longitude}
+                    onChange={(e) => setNewEvent({ ...newEvent, longitude: e.target.value })}
+                    className="input-dark"
+                  />
+                  <input
+                    type="number"
+                    min="10"
+                    placeholder="Radius (meters, e.g. 200)"
+                    value={newEvent.radius_meters}
+                    onChange={(e) => setNewEvent({ ...newEvent, radius_meters: e.target.value })}
+                    className="input-dark"
+                  />
+                </div>
+              </div>
               <div className="sm:col-span-2 flex justify-end gap-2">
                 <button type="button" onClick={() => setShowCreate(false)} className="btn-secondary text-xs">Cancel</button>
                 <button type="submit" className="btn-primary text-xs">Create Event</button>
@@ -747,8 +829,11 @@ export default function AdminPage() {
                       <button onClick={() => handleAddSeats(ev.id)} className="btn-secondary !py-1 !px-2.5 text-[11px]">
                         + Seats
                       </button>
-                      <button onClick={() => handleViewBookings(ev)} className="btn-secondary !py-1 !px-2.5 text-[11px]">
+                      <button onClick={() => handleViewBookings(ev)} className="btn-secondary !py-1 !px-2.5 text-[11px]" title="View Bookings">
                         <Eye className="w-3.5 h-3.5" />
+                      </button>
+                      <button onClick={() => handleViewAttendance(ev)} className="btn-secondary !py-1 !px-2.5 text-[11px]" title="Location Attendance">
+                        <MapPin className="w-3.5 h-3.5 text-blue-600" />
                       </button>
                       <button
                         onClick={() => handleDeleteEvent(ev.id)}
@@ -962,7 +1047,7 @@ export default function AdminPage() {
                 onChange={(e) => setEditingEvent({ ...editingEvent, category: e.target.value })}
                 className="input-dark"
               >
-                {['Concert', 'Sports', 'Theater', 'Conference', 'Workshop', 'Festival', 'Other'].map((c) => (
+                {['Placement Drive', 'Concert', 'Sports', 'Theater', 'Conference', 'Workshop', 'Festival', 'Other'].map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
               </select>
@@ -983,6 +1068,44 @@ export default function AdminPage() {
               className="input-dark"
               rows={2}
             />
+            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-slate-700">Geofence Location</span>
+                <button
+                  type="button"
+                  onClick={() => fillCurrentGps(setEditingEvent, editingEvent)}
+                  className="btn-secondary !py-1 !px-2 text-[11px]"
+                >
+                  📍 Use Current GPS
+                </button>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <input
+                  type="number"
+                  step="any"
+                  placeholder="Lat"
+                  value={editingEvent.latitude ?? ''}
+                  onChange={(e) => setEditingEvent({ ...editingEvent, latitude: e.target.value })}
+                  className="input-dark text-xs"
+                />
+                <input
+                  type="number"
+                  step="any"
+                  placeholder="Lng"
+                  value={editingEvent.longitude ?? ''}
+                  onChange={(e) => setEditingEvent({ ...editingEvent, longitude: e.target.value })}
+                  className="input-dark text-xs"
+                />
+                <input
+                  type="number"
+                  min="10"
+                  placeholder="Radius (m)"
+                  value={editingEvent.radius_meters ?? 200}
+                  onChange={(e) => setEditingEvent({ ...editingEvent, radius_meters: e.target.value })}
+                  className="input-dark text-xs"
+                />
+              </div>
+            </div>
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setEditingEvent(null)} className="btn-secondary text-xs">Cancel</button>
               <button type="submit" className="btn-primary text-xs">Save Changes</button>
@@ -1062,6 +1185,48 @@ export default function AdminPage() {
                   ))
                 )}
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Location Attendance Modal */}
+      {selectedEventAttendance && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="glass-card w-full max-w-2xl p-6 max-h-[80vh] flex flex-col">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">
+                  Location Attendance · {selectedEventAttendance.event.name}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {selectedEventAttendance.event.latitude != null
+                    ? `Pin: ${selectedEventAttendance.event.latitude}, ${selectedEventAttendance.event.longitude} (±${selectedEventAttendance.event.radius_meters}m)`
+                    : 'No geofence configured'}
+                </p>
+              </div>
+              <button onClick={() => setSelectedEventAttendance(null)} className="text-slate-400 hover:text-slate-700">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="overflow-y-auto space-y-2">
+              {selectedEventAttendance.list.length === 0 ? (
+                <p className="text-sm text-slate-500 py-6 text-center">No students have checked in at this location yet.</p>
+              ) : (
+                selectedEventAttendance.list.map((a) => (
+                  <div key={a.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex justify-between items-center text-xs">
+                    <div>
+                      <p className="font-semibold text-slate-900">{a.full_name} ({a.email})</p>
+                      <p className="text-slate-500">
+                        {a.phone || 'No phone'} · {a.distance_meters}m from venue · {new Date(/Z$|[+-]\d{2}:\d{2}$/.test(a.marked_at) ? a.marked_at : `${a.marked_at}Z`).toLocaleString()}
+                      </p>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold">
+                      {a.status}
+                    </span>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>

@@ -10,7 +10,7 @@ from app.database import Base, engine
 from app.deps import current_user
 from app.errors import DomainError
 from app.models import User
-from app.routers import auth, events, bookings, admin, ws, ai_copilot
+from app.routers import auth, events, bookings, admin, ws, ai_copilot, attendance
 from app.services.booking_service import cleanup_expired_holds
 from app.database import SessionLocal
 
@@ -78,6 +78,7 @@ app.include_router(bookings.router)
 app.include_router(admin.router)
 app.include_router(ws.router)
 app.include_router(ai_copilot.router)
+app.include_router(attendance.router)
 
 
 @app.get("/health")

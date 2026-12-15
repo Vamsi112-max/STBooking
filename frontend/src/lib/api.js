@@ -125,6 +125,12 @@ export const api = {
   adminVerifyUser: (id) => apiFetch(`/admin/users/${id}/verify`, { method: 'POST' }),
   adminRejectUser: (id) => apiFetch(`/admin/users/${id}/reject`, { method: 'POST' }),
 
+  // Attendance (Geofenced)
+  checkInAttendance: (event_id, latitude, longitude) =>
+    apiFetch('/attendance/check-in', { method: 'POST', body: JSON.stringify({ event_id, latitude, longitude }) }),
+  myAttendance: () => apiFetch('/attendance/me'),
+  eventAttendance: (eventId) => apiFetch(`/attendance/event/${eventId}`),
+
   // AI Copilot
   aiAsk: (question) =>
     apiFetch('/ai/ask', { method: 'POST', body: JSON.stringify({ question }) }),

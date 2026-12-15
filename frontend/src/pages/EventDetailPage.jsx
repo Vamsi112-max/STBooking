@@ -60,6 +60,8 @@ export default function EventDetailPage() {
   const [wsConnected, setWsConnected] = useState(false);
   const [liveHolds, setLiveHolds] = useState([]);
   const [waitlist, setWaitlist] = useState(null);
+  const [attendanceRec, setAttendanceRec] = useState(null);
+  const [geoBusy, setGeoBusy] = useState(false);
   const [busy, setBusy] = useState(false);
 
   // Payment form state
@@ -97,6 +99,12 @@ export default function EventDetailPage() {
     api.waitlistPosition(id)
       .then(setWaitlist)
       .catch(() => setWaitlist(null));
+    api.myAttendance()
+      .then((list) => {
+        const match = list.find((a) => a.event_id === Number(id) && a.status === 'PRESENT');
+        setAttendanceRec(match || null);
+      })
+      .catch(() => setAttendanceRec(null));
   };
 
   useEffect(() => {
@@ -200,6 +208,37 @@ export default function EventDetailPage() {
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
   }, [activeHold]);
+
+  const handleMarkPresence = () => {
+    if (!user) {
+      addToast('Please sign in first to mark location attendance.', 'info');
+      navigate('/login');
+      return;
+    }
+    if (!navigator.geolocation) {
+      addToast('Geolocation is not supported by your browser.', 'error');
+      return;
+    }
+    setGeoBusy(true);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        try {
+          const res = await api.checkInAttendance(Number(id), pos.coords.latitude, pos.coords.longitude);
+          setAttendanceRec(res);
+          addToast(`Presence marked! (${res.distance_meters}m from venue pin)`, 'success');
+        } catch (err) {
+          addToast(err.message, 'error', 6000);
+        } finally {
+          setGeoBusy(false);
+        }
+      },
+      (err) => {
+        setGeoBusy(false);
+        addToast(`Location access denied: ${err.message}`, 'error');
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  };
 
   // Visual seat map (up to 60 representative seats)
   const seatDots = useMemo(() => {
@@ -463,6 +502,36 @@ export default function EventDetailPage() {
               })}
             </div>
           </div>
+
+          {/* Geographical Location Attendance Check-In */}
+          {event.latitude != null && event.longitude != null && (
+            <div className="glass-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-blue-200 bg-blue-50/40">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-blue-700">
+                  <MapPin className="w-4 h-4" /> Precise Location Attendance
+                </div>
+                <p className="text-xs text-slate-600">
+                  Target GPS: <span className="font-mono font-semibold text-slate-900">{event.latitude.toFixed(5)}, {event.longitude.toFixed(5)}</span> · Allowed radius: <strong>{event.radius_meters || 200}m</strong>
+                </p>
+              </div>
+              {attendanceRec ? (
+                <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-100 border border-emerald-300 text-emerald-800 text-xs font-bold shrink-0">
+                  <CheckCircle2 className="w-4 h-4" />
+                  Present ({attendanceRec.distance_meters}m away)
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleMarkPresence}
+                  disabled={geoBusy}
+                  className="btn-primary text-xs shrink-0"
+                >
+                  <MapPin className="w-4 h-4" />
+                  {geoBusy ? 'Verifying GPS...' : 'Mark Presence at Location'}
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Your Existing Confirmed Bookings for this Event */}
           {eventBookings.length > 0 && (
