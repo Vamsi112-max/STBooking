@@ -164,7 +164,9 @@ def test_update_event_staff_contacts(admin_header, client):
         headers=admin_header,
     )
     event_id = create.json()["id"]
-    assert create.json()["staff_contacts"][0]["full_name"] == "First Guide"
+    contacts = client.get(f"/events/{event_id}/staff-contacts", headers=admin_header)
+    assert contacts.status_code == 200
+    assert contacts.json()[0]["full_name"] == "First Guide"
 
     updated = client.patch(
         f"/events/{event_id}",
@@ -177,8 +179,9 @@ def test_update_event_staff_contacts(admin_header, client):
     )
 
     assert updated.status_code == 200
-    assert len(updated.json()["staff_contacts"]) == 1
-    assert updated.json()["staff_contacts"][0]["role"] == "Faculty"
+    contacts = client.get(f"/events/{event_id}/staff-contacts", headers=admin_header)
+    assert len(contacts.json()) == 1
+    assert contacts.json()[0]["role"] == "Faculty"
 
 
 def test_add_seats(admin_header, client):

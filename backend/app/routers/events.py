@@ -14,8 +14,6 @@ from app.services.event_service import (
 
 router = APIRouter(prefix="/events", tags=["events"])
 
-STAFF_ROLES = ("Guide", "Faculty", "Placement Officer")
-
 
 class EventStaffContactIn(BaseModel):
     role: str = Field(..., pattern="^(Guide|Faculty|Placement Officer)$")
@@ -59,7 +57,6 @@ class EventOut(BaseModel):
     latitude: Optional[float] = None
     longitude: Optional[float] = None
     radius_meters: int = 200
-    staff_contacts: list[EventStaffContactOut] = Field(default_factory=list)
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -125,6 +122,18 @@ def get_event(event_id: int, db: Session = Depends(get_db)):
     if not event:
         raise HTTPException(404, "Event not found")
     return event
+
+
+@router.get("/{event_id}/staff-contacts", response_model=list[EventStaffContactOut])
+def event_staff_contacts(
+    event_id: int,
+    db: Session = Depends(get_db),
+    _=Depends(require_admin),
+):
+    event = db.get(Event, event_id)
+    if not event:
+        raise HTTPException(404, "Event not found")
+    return event.staff_contacts
 
 
 @router.patch("/{event_id}", response_model=EventOut)

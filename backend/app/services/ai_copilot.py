@@ -189,6 +189,7 @@ async def _execute_tool(tool_call: dict) -> dict:
                 latitude=args.get("latitude"),
                 longitude=args.get("longitude"),
                 radius_meters=int(args.get("radius_meters", 200)),
+                staff_contacts=args.get("staff_contacts", []),
             )
             return {
                 "answer": f"✅ Created event **{event.name}** (`{event.code}`) — {event.seats_total} seats at ${event.price:.2f} each.",

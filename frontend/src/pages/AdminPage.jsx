@@ -251,12 +251,17 @@ export default function AdminPage() {
         selectedEventAttendance.event.id,
         Number(responseWindowMinutes)
       );
-      addToast(
-        result.notified_count
-          ? `Warning email queued for ${result.notified_count} absent student(s).`
-          : 'All registered students are already marked present.',
-        result.notified_count ? 'success' : 'info'
-      );
+      if (!result.notified_count) {
+        addToast('All registered students are already marked present.', 'info');
+      } else if (result.smtp_sent_count === result.notified_count) {
+        addToast(`Warning email sent to ${result.smtp_sent_count} absent student(s).`, 'success');
+      } else {
+        addToast(
+          `${result.notified_count} warning(s) recorded; SMTP delivered ${result.smtp_sent_count}. Check SMTP settings and logs for undelivered emails.`,
+          'warning',
+          7000
+        );
+      }
       await handleViewAttendance(selectedEventAttendance.event);
     } catch (err) {
       addToast(err.message, 'error');
@@ -305,6 +310,15 @@ export default function AdminPage() {
     try {
       const list = await api.adminEventBookings(ev.id);
       setSelectedEventBookings({ event: ev, list });
+    } catch (err) {
+      addToast(err.message, 'error');
+    }
+  };
+
+  const handleEditEvent = async (ev) => {
+    try {
+      const staff_contacts = await api.eventStaffContacts(ev.id);
+      setEditingEvent({ ...ev, staff_contacts });
     } catch (err) {
       addToast(err.message, 'error');
     }
@@ -893,7 +907,7 @@ export default function AdminPage() {
                     <td className="p-4 text-slate-700">{ev.seats_available} / {ev.seats_total}</td>
                     <td className="p-4 text-emerald-600 font-semibold">${ev.price.toFixed(2)}</td>
                     <td className="p-4 text-right space-x-2 whitespace-nowrap">
-                      <button onClick={() => setEditingEvent({ ...ev })} className="btn-secondary !py-1 !px-2.5 text-[11px]" title="Edit Event">
+                      <button onClick={() => handleEditEvent(ev)} className="btn-secondary !py-1 !px-2.5 text-[11px]" title="Edit Event">
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
                       <button onClick={() => handleAddSeats(ev.id)} className="btn-secondary !py-1 !px-2.5 text-[11px]">
@@ -1321,6 +1335,7 @@ export default function AdminPage() {
                   type="number"
                   min="1"
                   max="1440"
+                  required
                   value={responseWindowMinutes}
                   onChange={(e) => setResponseWindowMinutes(e.target.value)}
                   className="input-dark !py-1.5"
@@ -1331,6 +1346,9 @@ export default function AdminPage() {
                 onClick={handleSendAbsenceReminder}
                 disabled={
                   sendingAbsenceReminder ||
+                  !Number.isInteger(Number(responseWindowMinutes)) ||
+                  Number(responseWindowMinutes) < 1 ||
+                  Number(responseWindowMinutes) > 1440 ||
                   selectedEventAttendance.event.latitude == null ||
                   selectedEventAttendance.event.longitude == null ||
                   !selectedEventAttendance.list.some((a) => a.status !== 'PRESENT')

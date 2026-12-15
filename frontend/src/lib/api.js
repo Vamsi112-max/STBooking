@@ -87,6 +87,7 @@ export const api = {
     return apiFetch(`/events?${qs.toString()}`);
   },
   getEvent: (id) => apiFetch(`/events/${id}`),
+  eventStaffContacts: (id) => apiFetch(`/events/${id}/staff-contacts`),
   createEvent: (payload) =>
     apiFetch('/events', { method: 'POST', body: JSON.stringify(payload) }),
   updateEvent: (id, payload) =>

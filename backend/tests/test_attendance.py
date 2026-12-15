@@ -118,7 +118,10 @@ def test_absent_reminder_roster_and_csv_report(
     )
     assert event_response.status_code == 201
     event_id = event_response.json()["id"]
-    assert len(event_response.json()["staff_contacts"]) == 3
+    assert "staff_contacts" not in event_response.json()
+    contacts = client.get(f"/events/{event_id}/staff-contacts", headers=admin_header)
+    assert contacts.status_code == 200
+    assert len(contacts.json()) == 3
 
     absent_user = User(
         email="absent@example.com",
@@ -179,6 +182,8 @@ def test_absent_reminder_roster_and_csv_report(
     )
     assert reminder.status_code == 200
     assert reminder.json()["notified_count"] == 1
+    assert reminder.json()["smtp_sent_count"] == 0
+    assert reminder.json()["outbox_count"] == 1
     assert reminder.json()["response_window_minutes"] == 25
     reminders = [
         message for message in db_session.query(OutboxMessage).all()
@@ -197,3 +202,29 @@ def test_absent_reminder_roster_and_csv_report(
     assert "Asha Guide" in report.text
     assert "Ravi Faculty" in report.text
     assert "Mina Officer" in report.text
+
+
+def test_staff_contacts_are_admin_only(client, admin_header):
+    event = client.post(
+        "/events",
+        json={
+            "name": "Private Staff Drive",
+            "venue": "Campus",
+            "category": "Placement Drive",
+            "starts_at": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat(),
+            "price": 0,
+            "seats_total": 10,
+            "staff_contacts": [
+                {"role": "Guide", "full_name": "Private Guide", "email": "private@example.com"}
+            ],
+        },
+        headers=admin_header,
+    )
+    event_id = event.json()["id"]
+
+    public_event = client.get(f"/events/{event_id}")
+    assert public_event.status_code == 200
+    assert "staff_contacts" not in public_event.json()
+
+    forbidden = client.get(f"/events/{event_id}/staff-contacts")
+    assert forbidden.status_code == 401

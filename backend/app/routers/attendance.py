@@ -1,6 +1,6 @@
-import math
 import csv
 import io
+import math
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import current_user, require_admin
-from app.models import AttendanceRecord, AuditLog, Booking, BookingStatus, Event, EventStaffContact, User
+from app.models import AttendanceRecord, AuditLog, Booking, BookingStatus, Event, User
 from app.services.email_service import send_email
 
 router = APIRouter(prefix="/attendance", tags=["attendance"])
@@ -210,8 +210,9 @@ def remind_absent_students(
     absent = [row for row in _registered_student_rows(db, event_id) if row[3] is None]
     deadline = datetime.now(timezone.utc) + timedelta(minutes=payload.response_window_minutes)
     deadline_text = deadline.strftime("%A, %d %B %Y at %H:%M UTC")
+    smtp_sent_count = 0
     for student, _, _, _ in absent:
-        send_email(
+        smtp_sent_count += send_email(
             db,
             student.email,
             f"Attendance reminder: {event.name}",
@@ -238,6 +239,8 @@ def remind_absent_students(
     return {
         "event_id": event.id,
         "notified_count": len(absent),
+        "smtp_sent_count": smtp_sent_count,
+        "outbox_count": len(absent),
         "deadline": deadline.isoformat(),
         "response_window_minutes": payload.response_window_minutes,
     }
