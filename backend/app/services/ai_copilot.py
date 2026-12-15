@@ -25,7 +25,7 @@ settings = get_settings()
 SYSTEM_PROMPT = """You are the admin copilot for an Event Ticket Booking System.
 You have access to live database queries. Answer concisely, use numbers/tables.
 When the admin asks to create an event, respond with a JSON tool call:
-{"tool": "create_event", "args": {"name": "...", "venue": "...", ...}}
+{"tool": "create_event", "args": {"name": "...", "venue": "...", "latitude": 18.5, "longitude": 73.8, "radius_meters": 200, "staff_contacts": [{"role": "Guide", "full_name": "...", "email": "...", "phone": "..."}], ...}}
 When the admin asks to add seats, respond with:
 {"tool": "add_seats", "args": {"event_id": 123, "count": 50}}
 Only include the JSON object, nothing else. For other questions, answer naturally."""
@@ -186,6 +186,9 @@ async def _execute_tool(tool_call: dict) -> dict:
                 price=float(args["price"]),
                 seats_total=int(args["seats_total"]),
                 created_by=1,  # system/admin
+                latitude=args.get("latitude"),
+                longitude=args.get("longitude"),
+                radius_meters=int(args.get("radius_meters", 200)),
             )
             return {
                 "answer": f"✅ Created event **{event.name}** (`{event.code}`) — {event.seats_total} seats at ${event.price:.2f} each.",
@@ -212,10 +215,13 @@ def build_event_form() -> dict:
             {"name": "code", "label": "Event Code (optional)", "type": "text", "placeholder": "Auto-generated if empty"},
             {"name": "description", "label": "Description", "type": "textarea"},
             {"name": "venue", "label": "Venue", "type": "text", "required": True},
-            {"name": "category", "label": "Category", "type": "select", "options": ["Concert", "Sports", "Theater", "Conference", "Workshop", "Festival", "Other"], "required": True},
+            {"name": "category", "label": "Category", "type": "select", "options": ["Placement Drive", "Concert", "Sports", "Theater", "Conference", "Workshop", "Festival", "Other"], "required": True},
             {"name": "starts_at", "label": "Start Date & Time", "type": "datetime-local", "required": True},
             {"name": "price", "label": "Price per Ticket", "type": "number", "step": "0.01", "min": "0", "required": True},
             {"name": "seats_total", "label": "Total Seats", "type": "number", "min": "1", "required": True},
+            {"name": "latitude", "label": "Attendance Latitude (optional)", "type": "number", "step": "any", "min": "-90", "max": "90"},
+            {"name": "longitude", "label": "Attendance Longitude (optional)", "type": "number", "step": "any", "min": "-180", "max": "180"},
+            {"name": "radius_meters", "label": "Attendance Radius (meters)", "type": "number", "min": "10", "max": "50000", "placeholder": "200"},
         ],
         "submit": {"tool": "create_event", "label": "Create Event"},
     }

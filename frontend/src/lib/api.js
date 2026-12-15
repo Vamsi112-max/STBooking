@@ -47,8 +47,8 @@ export async function apiFetch(path, options = {}) {
   }
 
   if (!res.ok) {
-    if (res.status === 404 && !import.meta.env.VITE_API_URL && typeof text === 'string' && text.includes('NOT_FOUND')) {
-      const err = new Error('Backend API is not connected. Set VITE_API_URL in Vercel Environment Variables to your deployed FastAPI URL.');
+    if (res.status === 404 && typeof text === 'string' && text.includes('NOT_FOUND')) {
+      const err = new Error('The API route was not found. Check that the FastAPI service is deployed and that VITE_API_URL points to its base URL.');
       err.status = 404;
       throw err;
     }
@@ -130,6 +130,38 @@ export const api = {
     apiFetch('/attendance/check-in', { method: 'POST', body: JSON.stringify({ event_id, latitude, longitude }) }),
   myAttendance: () => apiFetch('/attendance/me'),
   eventAttendance: (eventId) => apiFetch(`/attendance/event/${eventId}`),
+  eventAttendanceRoster: (eventId) => apiFetch(`/attendance/event/${eventId}/roster`),
+  remindAbsentStudents: (eventId, response_window_minutes) =>
+    apiFetch(`/attendance/event/${eventId}/remind-absent`, {
+      method: 'POST',
+      body: JSON.stringify({ response_window_minutes }),
+    }),
+  downloadAttendanceReport: async (eventId) => {
+    const token = getToken();
+    const res = await fetch(`${API_BASE}/attendance/event/${eventId}/report.csv`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      let message = text;
+      try {
+        message = JSON.parse(text)?.detail || text;
+      } catch {
+        // Keep the response body as the error when it is not JSON.
+      }
+      throw new Error(message || `Request failed (${res.status})`);
+    }
+
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `attendance-event-${eventId}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
 
   // AI Copilot
   aiAsk: (question) =>

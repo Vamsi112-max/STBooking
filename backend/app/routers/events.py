@@ -14,6 +14,21 @@ from app.services.event_service import (
 
 router = APIRouter(prefix="/events", tags=["events"])
 
+STAFF_ROLES = ("Guide", "Faculty", "Placement Officer")
+
+
+class EventStaffContactIn(BaseModel):
+    role: str = Field(..., pattern="^(Guide|Faculty|Placement Officer)$")
+    full_name: str = Field(..., min_length=1, max_length=160)
+    email: str = Field("", max_length=255)
+    phone: str = Field("", max_length=30)
+
+
+class EventStaffContactOut(EventStaffContactIn):
+    id: int
+
+    model_config = ConfigDict(from_attributes=True)
+
 
 class EventIn(BaseModel):
     code: Optional[str] = Field(None, max_length=32)
@@ -27,6 +42,7 @@ class EventIn(BaseModel):
     latitude: Optional[float] = Field(None, ge=-90, le=90)
     longitude: Optional[float] = Field(None, ge=-180, le=180)
     radius_meters: Optional[int] = Field(200, ge=10, le=50000)
+    staff_contacts: Optional[list[EventStaffContactIn]] = None
 
 
 class EventOut(BaseModel):
@@ -43,6 +59,7 @@ class EventOut(BaseModel):
     latitude: Optional[float] = None
     longitude: Optional[float] = None
     radius_meters: int = 200
+    staff_contacts: list[EventStaffContactOut] = Field(default_factory=list)
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -71,6 +88,7 @@ def create(payload: EventIn, user: User = Depends(require_admin), db: Session = 
             latitude=payload.latitude,
             longitude=payload.longitude,
             radius_meters=payload.radius_meters or 200,
+            staff_contacts=[contact.model_dump() for contact in payload.staff_contacts or []],
         )
     except Exception as e:
         if hasattr(e, "status_code"):

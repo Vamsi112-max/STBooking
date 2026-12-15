@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useToast } from '../context/ToastContext';
+import EventStaffContactsField from '../components/EventStaffContactsField';
 
 const PIE_COLORS = ['#22d3ee', '#a78bfa', '#34d399', '#f59e0b', '#f472b6', '#60a5fa', '#fb7185'];
 
@@ -65,10 +66,13 @@ export default function AdminPage() {
     latitude: '',
     longitude: '',
     radius_meters: '200',
+    staff_contacts: [],
   });
   const [selectedEventBookings, setSelectedEventBookings] = useState(null);
   const [selectedEventAttendance, setSelectedEventAttendance] = useState(null);
   const [editingEvent, setEditingEvent] = useState(null);
+  const [responseWindowMinutes, setResponseWindowMinutes] = useState(25);
+  const [sendingAbsenceReminder, setSendingAbsenceReminder] = useState(false);
 
   // Ops, Users & Audit Logs state
   const [holds, setHolds] = useState([]);
@@ -172,6 +176,10 @@ export default function AdminPage() {
 
   const handleCreateEvent = async (e) => {
     e.preventDefault();
+    if ((newEvent.latitude === '') !== (newEvent.longitude === '')) {
+      addToast('Enter both latitude and longitude to set the attendance location.', 'error');
+      return;
+    }
     try {
       await api.createEvent({
         ...newEvent,
@@ -182,6 +190,7 @@ export default function AdminPage() {
         latitude: newEvent.latitude !== '' ? Number(newEvent.latitude) : undefined,
         longitude: newEvent.longitude !== '' ? Number(newEvent.longitude) : undefined,
         radius_meters: Number(newEvent.radius_meters || 200),
+        staff_contacts: newEvent.staff_contacts,
       });
       addToast('Event / Placement Drive created!', 'success');
       setShowCreate(false);
@@ -197,6 +206,7 @@ export default function AdminPage() {
         latitude: '',
         longitude: '',
         radius_meters: '200',
+        staff_contacts: [],
       });
       loadEvents();
       loadAnalytics();
@@ -226,8 +236,40 @@ export default function AdminPage() {
 
   const handleViewAttendance = async (ev) => {
     try {
-      const list = await api.eventAttendance(ev.id);
+      const list = await api.eventAttendanceRoster(ev.id);
       setSelectedEventAttendance({ event: ev, list });
+    } catch (err) {
+      addToast(err.message, 'error');
+    }
+  };
+
+  const handleSendAbsenceReminder = async () => {
+    if (!selectedEventAttendance) return;
+    setSendingAbsenceReminder(true);
+    try {
+      const result = await api.remindAbsentStudents(
+        selectedEventAttendance.event.id,
+        Number(responseWindowMinutes)
+      );
+      addToast(
+        result.notified_count
+          ? `Warning email queued for ${result.notified_count} absent student(s).`
+          : 'All registered students are already marked present.',
+        result.notified_count ? 'success' : 'info'
+      );
+      await handleViewAttendance(selectedEventAttendance.event);
+    } catch (err) {
+      addToast(err.message, 'error');
+    } finally {
+      setSendingAbsenceReminder(false);
+    }
+  };
+
+  const handleDownloadAttendanceReport = async () => {
+    if (!selectedEventAttendance) return;
+    try {
+      await api.downloadAttendanceReport(selectedEventAttendance.event.id);
+      addToast('Attendance report downloaded.', 'success');
     } catch (err) {
       addToast(err.message, 'error');
     }
@@ -271,6 +313,11 @@ export default function AdminPage() {
   const handleUpdateEvent = async (e) => {
     e.preventDefault();
     if (!editingEvent) return;
+    if ((editingEvent.latitude === '' || editingEvent.latitude == null) !==
+        (editingEvent.longitude === '' || editingEvent.longitude == null)) {
+      addToast('Enter both latitude and longitude to set the attendance location.', 'error');
+      return;
+    }
     try {
       await api.updateEvent(editingEvent.id, {
         name: editingEvent.name,
@@ -281,6 +328,7 @@ export default function AdminPage() {
         latitude: editingEvent.latitude !== '' && editingEvent.latitude != null ? Number(editingEvent.latitude) : null,
         longitude: editingEvent.longitude !== '' && editingEvent.longitude != null ? Number(editingEvent.longitude) : null,
         radius_meters: Number(editingEvent.radius_meters || 200),
+        staff_contacts: editingEvent.staff_contacts || [],
       });
       addToast('Event updated!', 'success');
       setEditingEvent(null);
@@ -316,7 +364,7 @@ export default function AdminPage() {
     try {
       const schema = await api.aiEventForm();
       setDynamicForm(schema);
-      setDynamicValues({ category: 'Concert' });
+      setDynamicValues({ category: 'Concert', staff_contacts: [] });
     } catch (err) {
       addToast(err.message, 'error');
     }
@@ -324,6 +372,10 @@ export default function AdminPage() {
 
   const submitDynamicForm = async (e) => {
     e.preventDefault();
+    if (Boolean(dynamicValues.latitude) !== Boolean(dynamicValues.longitude)) {
+      addToast('Enter both latitude and longitude to set the attendance location.', 'error');
+      return;
+    }
     try {
       await api.createEvent({
         ...dynamicValues,
@@ -331,6 +383,10 @@ export default function AdminPage() {
         starts_at: new Date(dynamicValues.starts_at).toISOString(),
         price: Number(dynamicValues.price),
         seats_total: Number(dynamicValues.seats_total),
+        latitude: dynamicValues.latitude ? Number(dynamicValues.latitude) : undefined,
+        longitude: dynamicValues.longitude ? Number(dynamicValues.longitude) : undefined,
+        radius_meters: Number(dynamicValues.radius_meters || 200),
+        staff_contacts: dynamicValues.staff_contacts || [],
       });
       addToast('Event created via Copilot Form!', 'success');
       setDynamicForm(null);
@@ -770,6 +826,8 @@ export default function AdminPage() {
                   <input
                     type="number"
                     step="any"
+                    min="-90"
+                    max="90"
                     placeholder="Latitude (e.g. 19.0432)"
                     value={newEvent.latitude}
                     onChange={(e) => setNewEvent({ ...newEvent, latitude: e.target.value })}
@@ -778,6 +836,8 @@ export default function AdminPage() {
                   <input
                     type="number"
                     step="any"
+                    min="-180"
+                    max="180"
                     placeholder="Longitude (e.g. 73.0251)"
                     value={newEvent.longitude}
                     onChange={(e) => setNewEvent({ ...newEvent, longitude: e.target.value })}
@@ -786,12 +846,22 @@ export default function AdminPage() {
                   <input
                     type="number"
                     min="10"
+                    max="50000"
                     placeholder="Radius (meters, e.g. 200)"
                     value={newEvent.radius_meters}
                     onChange={(e) => setNewEvent({ ...newEvent, radius_meters: e.target.value })}
                     className="input-dark"
                   />
                 </div>
+                <p className="text-[11px] text-slate-500">
+                  Set both coordinates to enable student attendance check-in at this venue. Leave both blank to disable geofenced attendance.
+                </p>
+              </div>
+              <div className="sm:col-span-2">
+                <EventStaffContactsField
+                  value={newEvent.staff_contacts}
+                  onChange={(staff_contacts) => setNewEvent({ ...newEvent, staff_contacts })}
+                />
               </div>
               <div className="sm:col-span-2 flex justify-end gap-2">
                 <button type="button" onClick={() => setShowCreate(false)} className="btn-secondary text-xs">Cancel</button>
@@ -996,6 +1066,7 @@ export default function AdminPage() {
                         required={f.required}
                         step={f.step}
                         min={f.min}
+                        max={f.max}
                         placeholder={f.placeholder}
                         value={dynamicValues[f.name] || ''}
                         onChange={(e) => setDynamicValues({ ...dynamicValues, [f.name]: e.target.value })}
@@ -1004,6 +1075,10 @@ export default function AdminPage() {
                     )}
                   </div>
                 ))}
+                <EventStaffContactsField
+                  value={dynamicValues.staff_contacts}
+                  onChange={(staff_contacts) => setDynamicValues({ ...dynamicValues, staff_contacts })}
+                />
                 <button type="submit" className="btn-primary w-full text-xs">
                   {dynamicForm.submit?.label || 'Submit'}
                 </button>
@@ -1083,6 +1158,8 @@ export default function AdminPage() {
                 <input
                   type="number"
                   step="any"
+                  min="-90"
+                  max="90"
                   placeholder="Lat"
                   value={editingEvent.latitude ?? ''}
                   onChange={(e) => setEditingEvent({ ...editingEvent, latitude: e.target.value })}
@@ -1091,6 +1168,8 @@ export default function AdminPage() {
                 <input
                   type="number"
                   step="any"
+                  min="-180"
+                  max="180"
                   placeholder="Lng"
                   value={editingEvent.longitude ?? ''}
                   onChange={(e) => setEditingEvent({ ...editingEvent, longitude: e.target.value })}
@@ -1099,6 +1178,7 @@ export default function AdminPage() {
                 <input
                   type="number"
                   min="10"
+                  max="50000"
                   placeholder="Radius (m)"
                   value={editingEvent.radius_meters ?? 200}
                   onChange={(e) => setEditingEvent({ ...editingEvent, radius_meters: e.target.value })}
@@ -1106,6 +1186,10 @@ export default function AdminPage() {
                 />
               </div>
             </div>
+            <EventStaffContactsField
+              value={editingEvent.staff_contacts}
+              onChange={(staff_contacts) => setEditingEvent({ ...editingEvent, staff_contacts })}
+            />
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setEditingEvent(null)} className="btn-secondary text-xs">Cancel</button>
               <button type="submit" className="btn-primary text-xs">Save Changes</button>
@@ -1193,11 +1277,11 @@ export default function AdminPage() {
       {/* Location Attendance Modal */}
       {selectedEventAttendance && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="glass-card w-full max-w-2xl p-6 max-h-[80vh] flex flex-col">
+          <div className="glass-card w-full max-w-4xl p-6 max-h-[88vh] flex flex-col">
             <div className="flex items-center justify-between mb-4">
               <div>
                 <h3 className="text-base font-bold text-slate-900">
-                  Location Attendance · {selectedEventAttendance.event.name}
+                  Drive Attendance · {selectedEventAttendance.event.name}
                 </h3>
                 <p className="text-xs text-slate-500">
                   {selectedEventAttendance.event.latitude != null
@@ -1205,28 +1289,85 @@ export default function AdminPage() {
                     : 'No geofence configured'}
                 </p>
               </div>
-              <button onClick={() => setSelectedEventAttendance(null)} className="text-slate-400 hover:text-slate-700">
-                <X className="w-5 h-5" />
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => handleViewAttendance(selectedEventAttendance.event)}
+                  className="btn-secondary text-xs"
+                >
+                  Refresh
+                </button>
+                <button onClick={handleDownloadAttendanceReport} className="btn-secondary text-xs">
+                  Download CSV Report
+                </button>
+                <button onClick={() => setSelectedEventAttendance(null)} className="text-slate-400 hover:text-slate-700">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+            <div className="mb-4 grid grid-cols-3 gap-2 text-center text-xs">
+              <div className="rounded-lg bg-slate-50 p-2"><strong>{selectedEventAttendance.list.length}</strong><br />Registered</div>
+              <div className="rounded-lg bg-emerald-50 p-2 text-emerald-800">
+                <strong>{selectedEventAttendance.list.filter((a) => a.status === 'PRESENT').length}</strong><br />Present
+              </div>
+              <div className="rounded-lg bg-rose-50 p-2 text-rose-800">
+                <strong>{selectedEventAttendance.list.filter((a) => a.status !== 'PRESENT').length}</strong><br />Absent
+              </div>
+            </div>
+            <div className="mb-4 flex flex-wrap items-end gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
+              <label className="space-y-1 text-xs text-slate-700">
+                <span>Student response window (minutes)</span>
+                <input
+                  type="number"
+                  min="1"
+                  max="1440"
+                  value={responseWindowMinutes}
+                  onChange={(e) => setResponseWindowMinutes(e.target.value)}
+                  className="input-dark !py-1.5"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={handleSendAbsenceReminder}
+                disabled={
+                  sendingAbsenceReminder ||
+                  selectedEventAttendance.event.latitude == null ||
+                  selectedEventAttendance.event.longitude == null ||
+                  !selectedEventAttendance.list.some((a) => a.status !== 'PRESENT')
+                }
+                className="btn-primary text-xs"
+              >
+                {sendingAbsenceReminder ? 'Sending warnings...' : 'Email Absent Students'}
               </button>
+              <p className="text-[11px] text-slate-600">
+                {selectedEventAttendance.event.latitude == null || selectedEventAttendance.event.longitude == null
+                  ? 'Configure this event’s geofence before sending attendance warnings.'
+                  : 'Sends a manual reminder to confirmed registrants not checked in yet, with a deadline based on this window.'}
+              </p>
             </div>
             <div className="overflow-y-auto space-y-2">
               {selectedEventAttendance.list.length === 0 ? (
-                <p className="text-sm text-slate-500 py-6 text-center">No students have checked in at this location yet.</p>
-              ) : (
-                selectedEventAttendance.list.map((a) => (
-                  <div key={a.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex justify-between items-center text-xs">
-                    <div>
-                      <p className="font-semibold text-slate-900">{a.full_name} ({a.email})</p>
-                      <p className="text-slate-500">
-                        {a.phone || 'No phone'} · {a.distance_meters}m from venue · {new Date(/Z$|[+-]\d{2}:\d{2}$/.test(a.marked_at) ? a.marked_at : `${a.marked_at}Z`).toLocaleString()}
-                      </p>
-                    </div>
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold">
-                      {a.status}
-                    </span>
+                <p className="text-sm text-slate-500 py-6 text-center">No confirmed registrations for this drive yet.</p>
+              ) : selectedEventAttendance.list.map((a) => (
+                <div key={a.user_id} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap justify-between items-center gap-2 text-xs">
+                  <div>
+                    <p className="font-semibold text-slate-900">{a.full_name} ({a.email})</p>
+                    <p className="text-slate-500">
+                      {a.phone || 'No phone'} · {a.tickets} ticket(s)
+                      {a.status === 'PRESENT'
+                        ? ` · ${a.distance_meters}m from venue · Check-in ${new Date(/Z$|[+-]\d{2}:\d{2}$/.test(a.marked_at) ? a.marked_at : `${a.marked_at}Z`).toLocaleString()} · GPS ${a.latitude}, ${a.longitude}`
+                        : ' · No attendance check-in'}
+                    </p>
                   </div>
-                ))
-              )}
+                  <span className={`px-2 py-0.5 rounded-full font-semibold ${
+                    a.status === 'PRESENT'
+                      ? 'bg-emerald-50 border border-emerald-200 text-emerald-700'
+                      : 'bg-rose-50 border border-rose-200 text-rose-700'
+                  }`}>
+                    {a.status}
+                  </span>
+                </div>
+              ))}
             </div>
           </div>
         </div>

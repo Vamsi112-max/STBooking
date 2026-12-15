@@ -77,7 +77,25 @@ class Event(Base):
 
     bookings = relationship("Booking", back_populates="event")
     holds = relationship("SeatHold", back_populates="event")
+    staff_contacts = relationship(
+        "EventStaffContact",
+        back_populates="event",
+        cascade="all, delete-orphan",
+        order_by="EventStaffContact.id",
+    )
 
+
+class EventStaffContact(Base):
+    __tablename__ = "event_staff_contacts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    event_id: Mapped[int] = mapped_column(ForeignKey("events.id", ondelete="CASCADE"), index=True)
+    role: Mapped[str] = mapped_column(String(40))
+    full_name: Mapped[str] = mapped_column(String(160))
+    email: Mapped[str] = mapped_column(String(255), default="")
+    phone: Mapped[str] = mapped_column(String(30), default="")
+
+    event = relationship("Event", back_populates="staff_contacts")
 
 class BookingStatus(str, enum.Enum):
     CONFIRMED = "CONFIRMED"

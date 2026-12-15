@@ -42,6 +42,11 @@ class PastEventError(DomainError):
     code = "past_event"
 
 
+class InvalidGeofenceError(DomainError):
+    status_code = 422
+    code = "invalid_geofence"
+
+
 class InvalidTicketCountError(DomainError):
     status_code = 422
     code = "invalid_ticket_count"

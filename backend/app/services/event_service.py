@@ -4,8 +4,8 @@ from datetime import datetime, timezone
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.errors import EventCodeTakenError, NotFoundError, PastEventError
-from app.models import AuditLog, Event
+from app.errors import EventCodeTakenError, InvalidGeofenceError, NotFoundError, PastEventError
+from app.models import AuditLog, Event, EventStaffContact
 
 
 def _generate_event_code(db: Session) -> str:
@@ -14,6 +14,11 @@ def _generate_event_code(db: Session) -> str:
         exists = db.scalar(select(Event.id).where(Event.code == code))
         if exists is None:
             return code
+
+
+def _validate_geofence_coordinates(latitude: float | None, longitude: float | None) -> None:
+    if (latitude is None) != (longitude is None):
+        raise InvalidGeofenceError("Latitude and longitude must both be provided to configure attendance.")
 
 
 def _search_filters(query, name: str | None, venue: str | None, category: str | None,
@@ -38,9 +43,12 @@ def create_event(db: Session, *, code: str | None, name: str, description: str,
                  venue: str, category: str, starts_at: datetime, price: float,
                  seats_total: int, created_by: int,
                  latitude: float | None = None, longitude: float | None = None,
-                 radius_meters: int = 200) -> Event:
+                 radius_meters: int = 200,
+                 staff_contacts: list[dict] | None = None) -> Event:
     if starts_at <= datetime.now(timezone.utc):
         raise PastEventError("Event must start in the future")
+
+    _validate_geofence_coordinates(latitude, longitude)
 
     if code:
         exists = db.scalar(select(Event.id).where(Event.code == code))
@@ -55,6 +63,7 @@ def create_event(db: Session, *, code: str | None, name: str, description: str,
         seats_total=seats_total, seats_available=seats_total,
         latitude=latitude, longitude=longitude, radius_meters=radius_meters,
         created_by=created_by,
+        staff_contacts=[EventStaffContact(**contact) for contact in staff_contacts or []],
     )
     db.add(event)
     db.add(AuditLog(actor_id=created_by, action="event.created", detail=f"{code} {name}"))
@@ -76,9 +85,19 @@ def update_event(db: Session, event_id: int, actor_id: int, **fields) -> Event:
     if "starts_at" in fields and fields["starts_at"] and fields["starts_at"] <= datetime.now(timezone.utc):
         raise PastEventError("Event must start in the future")
 
-    allowed = {"code", "name", "description", "venue", "category", "starts_at", "price"}
+    latitude = fields.get("latitude", event.latitude)
+    longitude = fields.get("longitude", event.longitude)
+    _validate_geofence_coordinates(latitude, longitude)
+
+    allowed = {
+        "code", "name", "description", "venue", "category", "starts_at", "price",
+        "latitude", "longitude", "radius_meters", "staff_contacts",
+    }
     for key, value in fields.items():
-        if key in allowed and value is not None:
+        if key == "staff_contacts":
+            event.staff_contacts = [EventStaffContact(**contact) for contact in value or []]
+            continue
+        if key in allowed and (value is not None or key in {"latitude", "longitude"}):
             setattr(event, key, value)
 
     db.add(AuditLog(actor_id=actor_id, action="event.updated", detail=f"{event.code}"))

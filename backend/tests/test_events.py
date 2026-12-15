@@ -92,6 +92,95 @@ def test_update_event(admin_header, client):
     assert resp.json()["price"] == 25
 
 
+def test_update_event_geofence(admin_header, client):
+    create = client.post(
+        "/events",
+        json={
+            "name": "Geofenced Event",
+            "venue": "Venue",
+            "category": "Concert",
+            "starts_at": (utcnow() + timedelta(days=3)).isoformat(),
+            "price": 10,
+            "seats_total": 10,
+        },
+        headers=admin_header,
+    )
+    event_id = create.json()["id"]
+
+    updated = client.patch(
+        f"/events/{event_id}",
+        json={"latitude": 18.5204, "longitude": 73.8567, "radius_meters": 350},
+        headers=admin_header,
+    )
+
+    assert updated.status_code == 200
+    assert updated.json()["latitude"] == 18.5204
+    assert updated.json()["longitude"] == 73.8567
+    assert updated.json()["radius_meters"] == 350
+
+    cleared = client.patch(
+        f"/events/{event_id}",
+        json={"latitude": None, "longitude": None},
+        headers=admin_header,
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["latitude"] is None
+    assert cleared.json()["longitude"] is None
+
+
+def test_create_event_requires_paired_geofence_coordinates(admin_header, client):
+    resp = client.post(
+        "/events",
+        json={
+            "name": "Incomplete Geofence",
+            "venue": "Venue",
+            "category": "Placement Drive",
+            "starts_at": (utcnow() + timedelta(days=3)).isoformat(),
+            "price": 0,
+            "seats_total": 10,
+            "latitude": 18.5204,
+        },
+        headers=admin_header,
+    )
+
+    assert resp.status_code == 422
+    assert "both be provided" in resp.json()["detail"]
+
+
+def test_update_event_staff_contacts(admin_header, client):
+    create = client.post(
+        "/events",
+        json={
+            "name": "Staffed Drive",
+            "venue": "Campus",
+            "category": "Placement Drive",
+            "starts_at": (utcnow() + timedelta(days=3)).isoformat(),
+            "price": 0,
+            "seats_total": 10,
+            "staff_contacts": [
+                {"role": "Guide", "full_name": "First Guide", "email": "guide@example.com"}
+            ],
+        },
+        headers=admin_header,
+    )
+    event_id = create.json()["id"]
+    assert create.json()["staff_contacts"][0]["full_name"] == "First Guide"
+
+    updated = client.patch(
+        f"/events/{event_id}",
+        json={
+            "staff_contacts": [
+                {"role": "Faculty", "full_name": "Course Faculty", "phone": "12345"}
+            ]
+        },
+        headers=admin_header,
+    )
+
+    assert updated.status_code == 200
+    assert len(updated.json()["staff_contacts"]) == 1
+    assert updated.json()["staff_contacts"][0]["role"] == "Faculty"
+
+
 def test_add_seats(admin_header, client):
     create = client.post("/events", json={"name": "Add Seats", "venue": "V", "category": "C", "starts_at": (utcnow() + timedelta(days=1)).isoformat(), "price": 10, "seats_total": 10}, headers=admin_header)
     eid = create.json()["id"]

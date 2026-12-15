@@ -215,6 +215,10 @@ export default function EventDetailPage() {
       navigate('/login');
       return;
     }
+    if (eventBookings.length === 0) {
+      addToast('A confirmed registration is required to mark attendance for this event.', 'info');
+      return;
+    }
     if (!navigator.geolocation) {
       addToast('Geolocation is not supported by your browser.', 'error');
       return;
@@ -504,7 +508,7 @@ export default function EventDetailPage() {
           </div>
 
           {/* Geographical Location Attendance Check-In */}
-          {event.latitude != null && event.longitude != null && (
+          {event.latitude != null && event.longitude != null ? (
             <div className="glass-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-blue-200 bg-blue-50/40">
               <div className="space-y-1">
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-blue-700">
@@ -523,13 +527,18 @@ export default function EventDetailPage() {
                 <button
                   type="button"
                   onClick={handleMarkPresence}
-                  disabled={geoBusy}
+                  disabled={geoBusy || eventBookings.length === 0}
                   className="btn-primary text-xs shrink-0"
                 >
                   <MapPin className="w-4 h-4" />
-                  {geoBusy ? 'Verifying GPS...' : 'Mark Presence at Location'}
+                  {geoBusy ? 'Verifying GPS...' : eventBookings.length === 0 ? 'Register to Mark Presence' : 'Mark Presence at Location'}
                 </button>
               )}
+            </div>
+          ) : (
+            <div className="glass-card p-4 flex items-center gap-2 border-slate-200 text-xs text-slate-600">
+              <MapPin className="w-4 h-4 shrink-0" />
+              The organizer has not configured a precise attendance location for this event.
             </div>
           )}
 

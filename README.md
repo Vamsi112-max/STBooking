@@ -42,6 +42,14 @@ npm run dev
 ```
 Open `http://localhost:5173`.
 
+### Production API routing
+Set the Vercel frontend's `VITE_API_URL` environment variable to the actual FastAPI service base URL shown by your deployment provider, then redeploy. Do not include `/api` or a trailing slash. Local development uses the Vite proxy to `http://127.0.0.1:8000`.
+
+### Location-based attendance
+Admins can set both latitude and longitude, plus an allowed radius (10–50,000 meters; 200 meters by default), when creating or editing an event or placement drive. Students can mark attendance only while within that geofence. Leave both coordinates empty to disable geofenced attendance for a booking-only event.
+
+For drives, admins can also add guide, faculty, and placement-officer contacts. The event's Attendance panel compares confirmed registrants with location check-ins, can manually email absent registrants with an admin-selected response deadline (1–1,440 minutes; default 25), and downloads a CSV summary containing event/geofence details, registered students, attendance status and GPS coordinates, and staff contacts. Actual email delivery requires SMTP settings; without SMTP, messages are recorded in the email outbox for development/testing.
+
 ## Docker Compose
 ```bash
 docker compose up --build
