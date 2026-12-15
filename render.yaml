@@ -9,7 +9,7 @@ services:
     plan: free
     rootDir: backend
     buildCommand: pip install -r requirements.txt
-    startCommand: python ../scripts/seed.py && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    startCommand: python ../scripts/cleanup_demo_data.py && uvicorn app.main:app --host 0.0.0.0 --port $PORT
     envVars:
       - key: BOOKING_DATABASE_URL
         fromDatabase:

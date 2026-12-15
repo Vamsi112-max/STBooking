@@ -1,6 +1,7 @@
 """Seed script: creates demo admin/user accounts and 20 diverse Indian-location events."""
 import os
 import sys
+import argparse
 from datetime import datetime, timedelta, timezone
 
 # Ensure backend package is importable when run from repo root or scripts/
@@ -92,4 +93,13 @@ def seed():
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--demo",
+        action="store_true",
+        help="Explicitly create demo accounts and sample events for local development.",
+    )
+    args = parser.parse_args()
+    if not args.demo:
+        parser.error("Demo data is disabled by default. Pass --demo only for local development.")
     seed()

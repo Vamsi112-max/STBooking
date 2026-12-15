@@ -22,15 +22,15 @@ Full-stack **Incubyte TDD Kata Assessment** built with **FastAPI**, **SQLAlchemy
 cd backend
 cp .env.example .env
 pip install -r requirements.txt
-python -m pytest tests/ -v   # 29 passing tests
+python -m pytest tests/ -v
 uvicorn app.main:app --reload --port 8000
 ```
 
-### 2. Seed Indian-Location Demo Data
+### 2. Optional local demo data
 ```bash
-python scripts/seed.py
+python scripts/seed.py --demo
 ```
-Demo accounts created:
+This explicitly creates local-only sample data. Production startup removes the repository's known sample events and demo-user records and does not reseed them. The demo accounts are:
 - **User**: `user@ticketpulse.dev` / `user123`
 - **Admin**: `admin@ticketpulse.dev` / `admin123`
 
